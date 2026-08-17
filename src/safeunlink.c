@@ -3,9 +3,9 @@
  *
  * 默认行为 (无任何配置, 开箱即用):
  *   - 劫持 unlink/unlinkat/remove/rmdir (真删), 以及
- *     rename/renameat/renameat2 移入回收站 (XDG Trash/files) 的操作;
- *   - 删除前检查是否有其他进程仍持有该文件 (fd / mmap / cwd / exe);
- *   - 被占用时: 只提示, 不允许删除 —— 一律阻止 (返回 EBUSY):
+ *     rename/renameat/renameat2 (移动/重命名, 含移入回收站) 的操作;
+ *   - 删除/移动/重命名前检查是否有其他进程仍持有该文件 (fd / mmap / cwd / exe);
+ *   - 被占用时: 只提示, 不允许删除/移动/重命名 —— 一律阻止 (返回 EBUSY):
  *       终端   → 红色文字提示占用者, 直接阻止
  *       无终端 → 经 daemon 弹 zenity 提示框, 直接阻止
  *   - 紧急开关: SAFEUNLINK_DISABLE=1 完全放行
@@ -327,13 +327,15 @@ static int is_trash_move(const char *dest)
     return dest[len] == '\0' || dest[len] == '/';
 }
 
-/* rename 系列的守卫: 仅当目标是"移入回收站"时检查源文件占用 */
+/* rename 系列的守卫: 源文件被占用时, 一律不允许移动/重命名
+ * (包括移入回收站与普通移动/重命名)。 */
 static int maybe_guard_rename(const char *old, const char *newp)
 {
     if (!old || !newp) return 0;
-    if (!is_trash_move(newp)) return 0;             /* 普通移动不拦截 */
     int saved = errno;
-    int rc = maybe_guard(old, "移入回收站");
+    /* 移入回收站与普通移动/重命名都拦截, 仅提示文案区分 */
+    const char *op = is_trash_move(newp) ? "移入回收站" : "移动/重命名";
+    int rc = maybe_guard(old, op);
     if (rc != 0) {
         /* 记录被拒的回收站移动, 供随后的"永久删除"免二次询问 */
         struct stat st;
