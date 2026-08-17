@@ -144,8 +144,7 @@ static void sanitize_text(char *s)
 
 /* ================= 提示 ================= */
 
-static void print_warning(const char *path, const Holder *holders, int n,
-                          const char *op)
+static void print_warning(const char *path, const char *op)
 {
     int color = isatty(fileno(stderr));
     const char *R = color ? "\033[31m" : "";
@@ -154,23 +153,16 @@ static void print_warning(const char *path, const Holder *holders, int n,
 
     fprintf(stderr, "%s%s[safeunlink] 文件正被其他程序使用 (%s):%s\n", R, B, op, N);
     fprintf(stderr, "%s  目标: %s%s\n", R, path, N);
-    for (int i = 0; i < n && i < 8; i++)
-        fprintf(stderr, "%s  占用: %s (pid %d)%s\n",
-                R, holders[i].comm, (int)holders[i].pid, N);
     fprintf(stderr, "%s  → 已阻止%s, 文件被占用时不允许删除%s\n", R, op, N);
 }
 
 /* 无终端 (GUI 程序) 时, 请 daemon 弹提示框 (只提示, 尽力而为) */
-static void notify_gui(const char *path, const Holder *holders, int n,
-                       const char *op)
+static void notify_gui(const char *path, const char *op)
 {
     if (isatty(fileno(stderr))) return;
     char text[2048];
     int off = snprintf(text, sizeof text,
-                       "文件正被其他程序使用 (%s):\n\n%s\n\n占用:", op, path);
-    for (int i = 0; i < n && i < 8 && off < (int)sizeof text - 32; i++)
-        off += snprintf(text + off, sizeof text - (size_t)off,
-                        " %s(pid %d)", holders[i].comm, (int)holders[i].pid);
+                       "文件正被其他程序使用 (%s):\n\n%s", op, path);
     snprintf(text + off, sizeof text - (size_t)off,
              "\n\n已阻止%s — 文件被占用时不允许删除", op);
     sanitize_text(text);
@@ -261,8 +253,8 @@ static int maybe_guard(const char *path, const char *op)
                               holders, 8, &n);
     if (held <= 0) return 0;
 
-    print_warning(path, holders, n, op);
-    notify_gui(path, holders, n, op);       /* 无终端时弹 GUI 提示框 */
+    print_warning(path, op);
+    notify_gui(path, op);       /* 无终端时弹 GUI 提示框 */
 
     g_last_guard.dev = st.st_dev;
     g_last_guard.ino = st.st_ino;
